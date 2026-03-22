@@ -153,6 +153,7 @@ class App(tk.Tk):
         self.configure(bg="#1a1a2e")
         self._build_ui()
         self._conversion_thread = None
+        self._cancel_flag = threading.Event()
 
     # ------------------------------------------------------------------ UI build
 
@@ -239,7 +240,7 @@ class App(tk.Tk):
         # Update preset count when XMP folder changes
         self.xmp_var.trace_add("write", self._update_preset_count)
 
-        # Convert button
+        # Convert / Cancel buttons side by side
         btn_frame = tk.Frame(self, bg=BG, pady=4)
         btn_frame.pack(padx=28, fill="x")
         self.convert_btn = tk.Button(
@@ -250,7 +251,17 @@ class App(tk.Tk):
             cursor="hand2", pady=10,
             command=self._start_conversion
         )
-        self.convert_btn.pack(fill="x")
+        self.convert_btn.pack(side="left", fill="x", expand=True, padx=(0, 6))
+
+        self.cancel_btn = tk.Button(
+            btn_frame, text="Cancel",
+            font=("Segoe UI", 11, "bold"),
+            bg="#2e2e4e", fg="#f87171", relief="flat",
+            activebackground="#3e3e5e", activeforeground="#f87171",
+            cursor="hand2", pady=10, state="disabled",
+            command=self._cancel_conversion
+        )
+        self.cancel_btn.pack(side="left", ipadx=20)
 
         # Progress
         progress_frame = tk.Frame(self, bg=BG, padx=28, pady=10)
@@ -277,8 +288,21 @@ class App(tk.Tk):
         log_frame = tk.Frame(self, bg=BG, padx=28, pady=20)
         log_frame.pack(fill="both", expand=True)
 
-        tk.Label(log_frame, text="Log", font=FONT_SM, fg=MUTED, bg=BG,
-                 anchor="w").pack(fill="x")
+        # Log header row with Save and Copy buttons
+        log_header = tk.Frame(log_frame, bg=BG)
+        log_header.pack(fill="x")
+        tk.Label(log_header, text="Log", font=FONT_SM, fg=MUTED, bg=BG,
+                 anchor="w").pack(side="left")
+        tk.Button(log_header, text="Save Log",
+                  font=FONT_SM, bg="#2e2e4e", fg=MUTED, relief="flat",
+                  activebackground="#3e3e5e", activeforeground=TEXT,
+                  cursor="hand2", padx=8, pady=2,
+                  command=self._save_log).pack(side="right", padx=(4, 0))
+        tk.Button(log_header, text="Copy Log",
+                  font=FONT_SM, bg="#2e2e4e", fg=MUTED, relief="flat",
+                  activebackground="#3e3e5e", activeforeground=TEXT,
+                  cursor="hand2", padx=8, pady=2,
+                  command=self._copy_log).pack(side="right")
 
         log_inner = tk.Frame(log_frame, bg=PANEL)
         log_inner.pack(fill="both", expand=True)
@@ -287,10 +311,15 @@ class App(tk.Tk):
                            bg=PANEL, fg=TEXT, insertbackground=TEXT,
                            relief="flat", bd=0, state="disabled",
                            wrap="none")
-        scrollbar = tk.Scrollbar(log_inner, command=self.log.yview,
-                                 bg=PANEL, troughcolor=PANEL)
-        self.log.configure(yscrollcommand=scrollbar.set)
-        scrollbar.pack(side="right", fill="y")
+        v_scroll = tk.Scrollbar(log_inner, command=self.log.yview,
+                                bg=PANEL, troughcolor=PANEL)
+        h_scroll = tk.Scrollbar(log_inner, orient="horizontal",
+                                command=self.log.xview,
+                                bg=PANEL, troughcolor=PANEL)
+        self.log.configure(yscrollcommand=v_scroll.set,
+                           xscrollcommand=h_scroll.set)
+        v_scroll.pack(side="right", fill="y")
+        h_scroll.pack(side="bottom", fill="x")
         self.log.pack(side="left", fill="both", expand=True, padx=8, pady=8)
 
         # Tag colors
@@ -300,7 +329,8 @@ class App(tk.Tk):
         self.log.tag_config("info",    foreground="#60a5fa")
         self.log.tag_config("muted",   foreground=MUTED)
 
-        self.geometry("720x680")
+        self.geometry("720x720")
+        self.resizable(True, True)
 
     # ------------------------------------------------------------------ helpers
 
@@ -319,8 +349,38 @@ class App(tk.Tk):
             self.preset_count_label.config(text="")
 
     def _set_ui_running(self, running: bool):
-        state = "disabled" if running else "normal"
-        self.convert_btn.config(state=state)
+        self.convert_btn.config(state="disabled" if running else "normal")
+        self.cancel_btn.config(state="normal" if running else "disabled")
+
+    def _cancel_conversion(self):
+        self._cancel_flag.set()
+        self.cancel_btn.config(state="disabled")
+        self.status_label.config(text="Cancelling — finishing current file...")
+
+    def _save_log(self):
+        content = self.log.get("1.0", "end").strip()
+        if not content:
+            messagebox.showinfo("Save Log", "Nothing in the log yet.")
+            return
+        path = filedialog.asksaveasfilename(
+            title="Save log as",
+            defaultextension=".txt",
+            filetypes=[("Text files", "*.txt"), ("All files", "*.*")],
+            initialfile="xmp_to_dng_log.txt"
+        )
+        if path:
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(content)
+            messagebox.showinfo("Saved", f"Log saved to:\n{path}")
+
+    def _copy_log(self):
+        content = self.log.get("1.0", "end").strip()
+        if not content:
+            messagebox.showinfo("Copy Log", "Nothing in the log yet.")
+            return
+        self.clipboard_clear()
+        self.clipboard_append(content)
+        messagebox.showinfo("Copied", "Log copied to clipboard.")
 
     # ------------------------------------------------------------------ conversion
 
@@ -353,6 +413,7 @@ class App(tk.Tk):
             return
 
         self._set_ui_running(True)
+        self._cancel_flag.clear()
         self.progress_var.set(0)
         self.log.configure(state="normal")
         self.log.delete("1.0", "end")
@@ -382,6 +443,12 @@ class App(tk.Tk):
         success = fail = skipped = no_settings = 0
 
         for i, xmp_path in enumerate(all_xmps, 1):
+            # Check for cancellation
+            if self._cancel_flag.is_set():
+                self.after(0, lambda n=i: self._log(f"\nCancelled after {n-1} files.", "warn"))
+                self.after(0, lambda: self.status_label.config(text="Cancelled"))
+                self.after(0, lambda: self._set_ui_running(False))
+                return
             relative    = xmp_path.relative_to(xmp_root_path)
             output_path = output_root_path / relative.with_suffix(".dng")
 
