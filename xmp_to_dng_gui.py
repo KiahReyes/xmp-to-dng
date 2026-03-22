@@ -20,118 +20,43 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 
-# =============================================================================
-# XMP tag map — develop settings we extract and write into the DNG
-# =============================================================================
-XMP_TAG_MAP = {
-    "Exposure2012":         "XMP-crs:Exposure2012",
-    "Contrast2012":         "XMP-crs:Contrast2012",
-    "Highlights2012":       "XMP-crs:Highlights2012",
-    "Shadows2012":          "XMP-crs:Shadows2012",
-    "Whites2012":           "XMP-crs:Whites2012",
-    "Blacks2012":           "XMP-crs:Blacks2012",
-    "Clarity2012":          "XMP-crs:Clarity2012",
-    "Dehaze":               "XMP-crs:Dehaze",
-    "Vibrance":             "XMP-crs:Vibrance",
-    "Saturation":           "XMP-crs:Saturation",
-    "Temperature":          "XMP-crs:Temperature",
-    "Tint":                 "XMP-crs:Tint",
-    "Sharpness":            "XMP-crs:Sharpness",
-    "SharpenRadius":        "XMP-crs:SharpenRadius",
-    "SharpenDetail":        "XMP-crs:SharpenDetail",
-    "SharpenEdgeMasking":   "XMP-crs:SharpenEdgeMasking",
-    "LuminanceSmoothing":   "XMP-crs:LuminanceSmoothing",
-    "LuminanceNoiseReductionDetail": "XMP-crs:LuminanceNoiseReductionDetail",
-    "ColorNoiseReduction":  "XMP-crs:ColorNoiseReduction",
-    "HueAdjustmentRed":     "XMP-crs:HueAdjustmentRed",
-    "HueAdjustmentOrange":  "XMP-crs:HueAdjustmentOrange",
-    "HueAdjustmentYellow":  "XMP-crs:HueAdjustmentYellow",
-    "HueAdjustmentGreen":   "XMP-crs:HueAdjustmentGreen",
-    "HueAdjustmentAqua":    "XMP-crs:HueAdjustmentAqua",
-    "HueAdjustmentBlue":    "XMP-crs:HueAdjustmentBlue",
-    "HueAdjustmentPurple":  "XMP-crs:HueAdjustmentPurple",
-    "HueAdjustmentMagenta": "XMP-crs:HueAdjustmentMagenta",
-    "SaturationAdjustmentRed":     "XMP-crs:SaturationAdjustmentRed",
-    "SaturationAdjustmentOrange":  "XMP-crs:SaturationAdjustmentOrange",
-    "SaturationAdjustmentYellow":  "XMP-crs:SaturationAdjustmentYellow",
-    "SaturationAdjustmentGreen":   "XMP-crs:SaturationAdjustmentGreen",
-    "SaturationAdjustmentAqua":    "XMP-crs:SaturationAdjustmentAqua",
-    "SaturationAdjustmentBlue":    "XMP-crs:SaturationAdjustmentBlue",
-    "SaturationAdjustmentPurple":  "XMP-crs:SaturationAdjustmentPurple",
-    "SaturationAdjustmentMagenta": "XMP-crs:SaturationAdjustmentMagenta",
-    "LuminanceAdjustmentRed":      "XMP-crs:LuminanceAdjustmentRed",
-    "LuminanceAdjustmentOrange":   "XMP-crs:LuminanceAdjustmentOrange",
-    "LuminanceAdjustmentYellow":   "XMP-crs:LuminanceAdjustmentYellow",
-    "LuminanceAdjustmentGreen":    "XMP-crs:LuminanceAdjustmentGreen",
-    "LuminanceAdjustmentAqua":     "XMP-crs:LuminanceAdjustmentAqua",
-    "LuminanceAdjustmentBlue":     "XMP-crs:LuminanceAdjustmentBlue",
-    "LuminanceAdjustmentPurple":   "XMP-crs:LuminanceAdjustmentPurple",
-    "LuminanceAdjustmentMagenta":  "XMP-crs:LuminanceAdjustmentMagenta",
-    "SplitToningShadowHue":        "XMP-crs:SplitToningShadowHue",
-    "SplitToningShadowSaturation": "XMP-crs:SplitToningShadowSaturation",
-    "SplitToningHighlightHue":     "XMP-crs:SplitToningHighlightHue",
-    "SplitToningHighlightSaturation": "XMP-crs:SplitToningHighlightSaturation",
-    "SplitToningBalance":          "XMP-crs:SplitToningBalance",
-    "ParametricShadows":    "XMP-crs:ParametricShadows",
-    "ParametricDarks":      "XMP-crs:ParametricDarks",
-    "ParametricLights":     "XMP-crs:ParametricLights",
-    "ParametricHighlights": "XMP-crs:ParametricHighlights",
-    "VignetteAmount":       "XMP-crs:VignetteAmount",
-    "PostCropVignetteAmount":      "XMP-crs:PostCropVignetteAmount",
-    "PostCropVignetteMidpoint":    "XMP-crs:PostCropVignetteMidpoint",
-    "PostCropVignetteFeather":     "XMP-crs:PostCropVignetteFeather",
-    "PostCropVignetteRoundness":   "XMP-crs:PostCropVignetteRoundness",
-    "PostCropVignetteStyle":       "XMP-crs:PostCropVignetteStyle",
-    "GrainAmount":          "XMP-crs:GrainAmount",
-    "GrainSize":            "XMP-crs:GrainSize",
-    "GrainFrequency":       "XMP-crs:GrainFrequency",
-    "ProcessVersion":       "XMP-crs:ProcessVersion",
-    "CameraProfile":        "XMP-crs:CameraProfile",
-    "LookName":             "XMP-crs:LookName",
-}
-
 
 # =============================================================================
-# Core conversion logic (same as CLI version)
+# Core conversion logic — embeds the full XMP block directly into the DNG
 # =============================================================================
 
-def parse_xmp(xmp_path):
-    settings = {}
+def read_xmp(xmp_path):
+    """Read raw XMP content from file. Returns string or None."""
     try:
         with open(xmp_path, "r", encoding="utf-8", errors="ignore") as f:
-            content = f.read()
-        for tag in XMP_TAG_MAP:
-            patterns = [
-                rf'crs:{tag}="([^"]+)"',
-                rf'<crs:{tag}>([^<]+)</crs:{tag}>',
-            ]
-            for pattern in patterns:
-                match = re.search(pattern, content)
-                if match:
-                    settings[tag] = match.group(1).strip()
-                    break
+            return f.read().strip()
     except Exception:
-        pass
-    return settings
+        return None
+
+
+def has_develop_settings(xmp_content):
+    """Check if the XMP has any actual develop settings worth embedding."""
+    if not xmp_content:
+        return False
+    # Must have crs: namespace and at least one real setting
+    return 'xmlns:crs=' in xmp_content and 'crs:HasSettings="True"' in xmp_content
 
 
 def convert_xmp_to_dng(xmp_path, dummy_dng, output_path):
     output_path.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(dummy_dng, output_path)
-    settings = parse_xmp(xmp_path)
-    if not settings:
+
+    xmp_content = read_xmp(xmp_path)
+    if not xmp_content or not has_develop_settings(xmp_content):
         return True, "no_settings"
 
-    args = []
-    for tag_name, value in settings.items():
-        exiftool_tag = XMP_TAG_MAP.get(tag_name)
-        if exiftool_tag:
-            args.append(f"-{exiftool_tag}={value}")
-
-    if not args:
-        return True, "no_settings"
-
-    cmd = ["exiftool", "-overwrite_original", *args, str(output_path)]
+    # Write the full XMP block into the DNG via exiftool -xmp= flag
+    cmd = [
+        "exiftool",
+        "-overwrite_original",
+        f"-xmp={xmp_content}",
+        str(output_path)
+    ]
     try:
         subprocess.run(cmd, capture_output=True, text=True, check=True)
         return True, "ok"
