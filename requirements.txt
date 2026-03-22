@@ -1,0 +1,7 @@
+# No third-party Python packages required.
+# Both scripts use only Python standard library modules:
+#   - tkinter (GUI)
+#   - os, re, shutil, subprocess, sys, threading, pathlib
+
+# External dependency (not a Python package — install separately):
+# exiftool >= 12.x — https://exiftool.org
