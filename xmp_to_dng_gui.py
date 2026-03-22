@@ -182,7 +182,7 @@ class App(tk.Tk):
 
         # Paths panel
         paths_frame = tk.Frame(self, bg=PANEL, padx=24, pady=20)
-        paths_frame.pack(fill="x", padx=28, pady=(16, 0))
+        paths_frame.pack(fill="x", padx=28, pady=16)
 
         self.dummy_var  = tk.StringVar()
         self.xmp_var    = tk.StringVar()
@@ -253,7 +253,7 @@ class App(tk.Tk):
         self.convert_btn.pack(fill="x")
 
         # Progress
-        progress_frame = tk.Frame(self, bg=BG, padx=28, pady=(10, 0))
+        progress_frame = tk.Frame(self, bg=BG, padx=28, pady=10)
         progress_frame.pack(fill="x")
 
         self.progress_var = tk.DoubleVar()
@@ -271,10 +271,10 @@ class App(tk.Tk):
 
         self.status_label = tk.Label(progress_frame, text="Ready",
                                      font=FONT_SM, fg=MUTED, bg=BG, anchor="w")
-        self.status_label.pack(fill="x", pady=(4, 0))
+        self.status_label.pack(fill="x", pady=4)
 
         # Log box
-        log_frame = tk.Frame(self, bg=BG, padx=28, pady=(8, 20))
+        log_frame = tk.Frame(self, bg=BG, padx=28, pady=20)
         log_frame.pack(fill="both", expand=True)
 
         tk.Label(log_frame, text="Log", font=FONT_SM, fg=MUTED, bg=BG,
